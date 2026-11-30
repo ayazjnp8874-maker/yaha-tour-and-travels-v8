@@ -55,7 +55,7 @@ service cloud.firestore {
             && request.resource.data.estimatedFareAmount is number
             && request.resource.data.estimatedFareAmount == request.resource.data.distanceKm * (request.resource.data.vehicle == 'Ertiga' ? 14 : 12)
             && request.resource.data.paymentAmountDue is number
-            && request.resource.data.paymentAmountDue == (request.resource.data.paymentOption == 'advance' ? request.resource.data.estimatedFareAmount / 2 : request.resource.data.estimatedFareAmount)))
+            && request.resource.data.paymentAmountDue == (request.resource.data.paymentOption == 'advance' ? math.ceil(request.resource.data.estimatedFareAmount * 0.20) : request.resource.data.estimatedFareAmount)))
         && request.resource.data.paymentOption in ['full','advance']
         && request.resource.data.paymentOptionLabel is string
         && request.resource.data.paymentStatus == 'unpaid'
