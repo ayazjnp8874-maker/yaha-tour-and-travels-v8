@@ -203,6 +203,11 @@
         <label for="driverPhoneInput">Mobile</label><input id="driverPhoneInput" type="tel" pattern="[0-9]{10}" maxlength="10" required>
         <button type="submit">Driver Profile Save करें</button>
       </form><div id="driverProfileList"></div>
+      <hr><h3>Test Data Cleanup / टेस्ट डेटा साफ़ करें</h3>
+      <p class="note">यह केवल Admin के लिए है। Bookings हटाने से सभी booking records स्थायी रूप से मिटेंगे। Driver cleanup में Driver role/profile हटेगा; Firebase Authentication login account अपने-आप delete नहीं होगा। Admin role और वाहन रिकॉर्ड सुरक्षित रहेंगे।</p>
+      <button type="button" id="cleanupTestBookings">सभी Test Bookings हटाएँ</button>
+      <button type="button" id="cleanupTestDrivers">Test Driver Profiles साफ़ करें</button>
+      <p id="cleanupStatus" class="note" aria-live="polite"></p>
       <button type="button" id="adminLogout">Logout</button>
     </div>
     <p id="adminMessage" class="note" aria-live="polite"></p>
@@ -1231,6 +1236,70 @@
       ds.forEach(d=>{ const v=d.data(), row=document.createElement("div"); row.style.cssText="border:1px solid #ddd;padding:10px;margin:8px 0;border-radius:8px"; const info=document.createElement("p"); info.textContent=(v.name||v.email||d.id)+" | "+(v.phone||"")+" | "+(v.active===true?"Active":"Inactive"); row.appendChild(info); const edit=document.createElement("button"); edit.type="button"; edit.textContent="Edit Driver"; edit.addEventListener("click",()=>{document.getElementById("driverUidInput").value=d.id;document.getElementById("driverNameInput").value=v.name||"";document.getElementById("driverEmailInput").value=v.email||"";document.getElementById("driverPhoneInput").value=v.phone||"";document.getElementById("driverProfileForm").scrollIntoView({behavior:"smooth",block:"center"});document.getElementById("adminMessage").textContent="Driver details बदलकर Save करें।"}); row.appendChild(edit); const b=document.createElement("button"); b.type="button"; b.textContent=v.active===true?"Deactivate":"Activate"; b.addEventListener("click",async()=>{b.disabled=true; try { await d.ref.update({active:v.active!==true}); document.getElementById("adminMessage").textContent="Driver status update ho gaya."; await loadAdminResources(); } catch(err) { document.getElementById("adminMessage").textContent="Driver status update nahi hua: "+err.message; b.disabled=false; }}); row.appendChild(b); dl.appendChild(row); });
     } catch(err) { vl.textContent="Vehicle/Driver data load नहीं हुआ: "+err.message; dl.textContent="Firebase Rules जाँचें: "+err.message; }
   }
+  // Admin-only cleanup actions. These deliberately keep vehicle records and admin accounts.
+  async function deleteAllBookingRecords() {
+    if (!bookingsDb || !firebase.auth().currentUser) throw new Error("Admin login आवश्यक है।");
+    let deleted = 0;
+    while (true) {
+      const page = await bookingsDb.collection("bookings_v8")
+        .orderBy(firebase.firestore.FieldPath.documentId()).limit(400).get();
+      if (page.empty) break;
+      const batch = bookingsDb.batch();
+      page.docs.forEach(doc => batch.delete(doc.ref));
+      await batch.commit();
+      deleted += page.size;
+      if (page.size < 400) break;
+    }
+    return deleted;
+  }
+  document.getElementById("cleanupTestBookings").addEventListener("click", async () => {
+    const button = document.getElementById("cleanupTestBookings");
+    const status = document.getElementById("cleanupStatus");
+    if (!firebase.auth().currentUser || !unifiedProfile || unifiedProfile.role !== "admin" && !(Array.isArray(unifiedProfile.roles) && unifiedProfile.roles.includes("admin"))) {
+      status.textContent = "यह सुविधा केवल Admin login में उपलब्ध है।"; return;
+    }
+    if (!window.confirm("पुष्टि करें: क्या आप bookings_v8 की सभी bookings स्थायी रूप से हटाना चाहते हैं? यह कार्रवाई वापस नहीं होगी। Admin account, vehicles और driver profiles नहीं हटेंगे।")) return;
+    button.disabled = true; status.textContent = "Bookings हटाई जा रही हैं...";
+    try {
+      const count = await deleteAllBookingRecords();
+      status.textContent = count + " booking records हटाए गए।";
+      await loadAdminBookings();
+    } catch (err) { status.textContent = "Bookings नहीं हट सकीं: " + err.message; }
+    finally { button.disabled = false; }
+  });
+  document.getElementById("cleanupTestDrivers").addEventListener("click", async () => {
+    const button = document.getElementById("cleanupTestDrivers");
+    const status = document.getElementById("cleanupStatus");
+    if (!firebase.auth().currentUser || !unifiedProfile || unifiedProfile.role !== "admin" && !(Array.isArray(unifiedProfile.roles) && unifiedProfile.roles.includes("admin"))) {
+      status.textContent = "यह सुविधा केवल Admin login में उपलब्ध है।"; return;
+    }
+    if (!window.confirm("पुष्टि करें: सभी Driver profiles से Driver role हटेगा। Admin role वाले खाते सुरक्षित रहेंगे। Firebase Auth accounts delete नहीं होंगे। जारी रखें?")) return;
+    button.disabled = true; status.textContent = "Driver profiles साफ़ हो रही हैं...";
+    try {
+      const snap = await bookingsDb.collection("users").get();
+      const batch = bookingsDb.batch();
+      let changed = 0;
+      snap.docs.forEach(doc => {
+        const data = doc.data();
+        const roles = Array.isArray(data.roles) ? data.roles : (data.role ? [data.role] : []);
+        if (data.role !== "driver" && !roles.includes("driver")) return;
+        const keptRoles = roles.filter(role => role !== "driver");
+        if (data.role === "admin" || keptRoles.includes("admin")) {
+          batch.set(doc.ref, { role: "admin", roles: Array.from(new Set([...keptRoles, "admin"])) }, { merge: true });
+        } else if (keptRoles.length) {
+          batch.set(doc.ref, { role: keptRoles[0], roles: keptRoles }, { merge: true });
+        } else {
+          batch.delete(doc.ref);
+        }
+        changed++;
+      });
+      if (changed) await batch.commit();
+      status.textContent = changed + " Driver profile(s) साफ़ किए गए। Firebase Auth login accounts सुरक्षित हैं।";
+      await loadAdminResources();
+    } catch (err) { status.textContent = "Driver cleanup नहीं हुआ: " + err.message; }
+    finally { button.disabled = false; }
+  });
+
   function resetVehicleEditor() {
     const form=document.getElementById("vehicleForm");
     delete form.dataset.editId;
