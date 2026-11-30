@@ -880,6 +880,38 @@
           "\nFare quote status: " + (b.fareQuoteStatus || "not_required") +
           "\nStatus: " + (b.status || "new");
         card.appendChild(details);
+        // Free admin-side WhatsApp sharing: open a prefilled message for manual sending.
+        const adminWhatsAppText =
+          "YAHA TOUR AND TRAVELS - BOOKING DETAILS\\n\\n" +
+          "Booking ID: " + (b.bookingId || doc.id) + "\\n" +
+          "Name: " + (b.name || "Customer") + "\\n" +
+          "Mobile: " + (b.mobile || "") + "\\n" +
+          "Vehicle: " + (b.vehicle || "") + "\\n" +
+          "Pickup: " + (b.pickup || "") + "\\n" +
+          "Drop: " + (b.destination || "") + "\\n" +
+          "Date/Time: " + formatTravelDateTime(b.travelDate, b.travelTime) + "\\n" +
+          "Distance: " + (b.distanceKm || "Not given") + " KM\\n" +
+          "Fare: " + (b.adminFareAmount ? "₹" + Number(b.adminFareAmount).toLocaleString("en-IN") : (b.estimatedFare || "Admin confirmation pending")) + "\\n" +
+          "Payment: " + (b.paymentStatus || "unpaid") + " | Received: ₹" + Number(b.paymentAmountReceived || 0).toLocaleString("en-IN") + "\\n" +
+          "Booking Status: " + (b.status || "new") + "\\n" +
+          "Other Details: " + (b.extraDetails || "None");
+        const adminWhatsAppActions = document.createElement("div");
+        adminWhatsAppActions.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;";
+        const makeAdminWhatsAppButton = (number, label) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = label;
+          button.addEventListener("click", () => {
+            const url = "https://wa.me/" + number + "?text=" + encodeURIComponent(adminWhatsAppText);
+            window.open(url, "_blank", "noopener");
+          });
+          return button;
+        };
+        adminWhatsAppActions.append(
+          makeAdminWhatsAppButton("918874547741", "पहले नंबर पर WhatsApp भेजें"),
+          makeAdminWhatsAppButton("917068604325", "दूसरे नंबर पर WhatsApp भेजें")
+        );
+        card.appendChild(adminWhatsAppActions);
         // Admin manually confirms money actually received; never mark paid automatically.
         const paymentBox = document.createElement("div");
         paymentBox.style.cssText = "margin:10px 0;padding:10px;background:#eef8ee;border:1px solid #b7d8b7;border-radius:8px;";
