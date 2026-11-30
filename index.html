@@ -943,37 +943,40 @@
         paymentBox.appendChild(paymentInfo);
         if (b.paymentStatus !== "paid") {
           const receivedLabel = document.createElement("label");
-          receivedLabel.textContent = "अब तक कुल प्राप्त रकम (₹) / Total received so far";
+          receivedLabel.textContent = "इस बार प्राप्त रकम (₹) / Amount received now";
           receivedLabel.style.display = "block";
           const receivedInput = document.createElement("input");
           receivedInput.type = "number"; receivedInput.min = "1"; receivedInput.step = "1";
-          receivedInput.placeholder = "अब तक वास्तव में मिली कुल रकम लिखें";
-          receivedInput.value = alreadyReceived > 0 ? alreadyReceived : "";
+          receivedInput.placeholder = "इस बार वास्तव में मिली रकम लिखें";
+          receivedInput.value = "";
           receivedInput.style.cssText = "width:100%;padding:10px;margin:6px 0;";
           const confirmPayment = document.createElement("button");
           confirmPayment.type = "button";
           confirmPayment.textContent = "Payment Received / भुगतान Confirm करें";
           confirmPayment.addEventListener("click", async () => {
-            const received = Math.round(Number(receivedInput.value));
-            if (!Number.isSafeInteger(received) || received < 1 || received < alreadyReceived) {
-              alert("अब तक वास्तव में मिली कुल रकम सही भरें। पहले दर्ज रकम से कम नहीं हो सकती।"); return;
+            const receivedNow = Math.round(Number(receivedInput.value));
+            const received = alreadyReceived + receivedNow;
+            if (!Number.isSafeInteger(receivedNow) || receivedNow < 1) {
+              alert("इस बार वास्तव में मिली रकम सही भरें।"); return;
             }
             if (totalFare > 0 && received > totalFare) {
-              alert("प्राप्त रकम कुल तय किराये से अधिक नहीं हो सकती।"); return;
+              alert("इस बार की रकम जोड़ने पर कुल प्राप्त रकम तय किराये से अधिक हो जाएगी।"); return;
             }
-            if (!confirm("क्या अब तक कुल ₹" + received.toLocaleString("en-IN") + " वास्तव में प्राप्त हो चुके हैं?")) return;
+            if (!confirm("क्या इस बार ₹" + receivedNow.toLocaleString("en-IN") + " वास्तव में प्राप्त हुए? कुल प्राप्त रकम ₹" + received.toLocaleString("en-IN") + " होगी।")) return;
             confirmPayment.disabled = true;
             try {
               const currentAdmin = firebase.auth().currentUser;
               if (!currentAdmin) throw new Error("Admin login नहीं मिला।");
-              const isFullyPaid = totalFare > 0 && received >= totalFare;
+              const remaining = totalFare > 0 ? Math.max(0, totalFare - received) : Number(b.paymentAmountDue || 0);
+              const isFullyPaid = totalFare > 0 && remaining === 0;
               await doc.ref.update({
                 paymentStatus: isFullyPaid ? "paid" : "partial",
                 paymentAmountReceived: received,
+                paymentAmountDue: remaining,
                 paymentConfirmedAt: firebase.firestore.FieldValue.serverTimestamp(),
                 paymentConfirmedBy: currentAdmin.email || currentAdmin.uid
               });
-              adminMessage.textContent = isFullyPaid ? "पूरा भुगतान Confirm हो गया।" : "आंशिक भुगतान दर्ज हो गया; बाकी रकम अभी बाकी है।";
+              adminMessage.textContent = isFullyPaid ? "पूरा भुगतान Confirm हो गया।" : "इस किस्त का भुगतान दर्ज हो गया; बाकी रकम ₹" + remaining.toLocaleString("en-IN") + " है।";
               await loadAdminBookings();
             } catch (err) {
               adminMessage.textContent = "Payment confirm नहीं हुआ: " + err.message;
@@ -1078,6 +1081,14 @@
         assignmentMessage.setAttribute("role", "status");
         assignmentMessage.style.cssText = "margin:8px 0;font-weight:600;";
         assignButton.addEventListener("click", async () => {
+          if (b.fareType === "fixed" && b.fareQuoteStatus !== "accepted") {
+            alert("पहले Admin का तय किराया Customer से Accept करवाएँ, उसके बाद Driver assign करें।");
+            return;
+          }
+          if (["cancelled", "completed"].includes(b.status)) {
+            alert("Cancelled या Completed booking में Driver assign नहीं किया जा सकता।");
+            return;
+          }
           if (!driverSelect.value) { alert("पहले Driver चुनें।"); return; }
           assignButton.disabled = true;
           assignmentMessage.textContent = "Driver assign हो रहा है...";
@@ -1402,17 +1413,25 @@
           "\nDate/Time: " + formatTravelDateTime(b.travelDate, b.travelTime) +
           "\nVehicle: " + (b.vehicle || "");
         const status = document.createElement("select");
-        ["assigned", "accepted", "started", "completed"].forEach(v => {
-          const o = document.createElement("option"); o.value = v; o.textContent = v;
-          if ((b.status || "assigned") === v) o.selected = true;
+        const currentTripStatus = b.status || "assigned";
+        const nextTripStatus = ({assigned:"accepted", accepted:"started", started:"completed"})[currentTripStatus];
+        [currentTripStatus, nextTripStatus].filter(Boolean).forEach(v => {
+          const o = document.createElement("option"); o.value = v;
+          o.textContent = ({assigned:"Driver ने Booking स्वीकार की", accepted:"यात्रा शुरू हुई", started:"यात्रा पूरी हुई"})[v] || v;
+          if (currentTripStatus === v) o.selected = true;
           status.appendChild(o);
         });
+        if (!nextTripStatus) status.disabled = true;
         const update = document.createElement("button");
         update.type = "button"; update.textContent = "Trip Status Update";
         const statusResult = document.createElement("p");
         statusResult.setAttribute("role", "status");
         statusResult.style.cssText = "font-weight:600;margin:8px 0;";
         update.addEventListener("click", async () => {
+          if (!nextTripStatus || status.value !== nextTripStatus) {
+            statusResult.textContent = "Trip status क्रम से बदलें: Assigned → Accepted → Started → Completed.";
+            return;
+          }
           update.disabled = true;
           status.disabled = true;
           statusResult.textContent = "Trip status save हो रहा है...";
