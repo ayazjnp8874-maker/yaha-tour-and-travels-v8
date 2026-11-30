@@ -661,7 +661,7 @@
         } else if (b.fareType === "fixed" && b.fareQuoteStatus === "accepted") {
           const accepted = document.createElement("p"); accepted.textContent = "आपने ₹" + Number(b.adminFareAmount || 0).toLocaleString("en-IN") + " किराया मंजूर कर दिया है।"; item.appendChild(accepted);
         }
-        if (["new","assigned"].includes(b.status || "new") && b.customerUid === user.uid) {
+        if (["new","awaiting_fare","assigned"].includes(b.status || "new") && b.customerUid === user.uid) {
           const cancel = document.createElement("button");
           cancel.type = "button";
           cancel.textContent = "बुकिंग रद्द करने का अनुरोध";
@@ -707,7 +707,15 @@
       const email = document.getElementById("customerRegisterEmail").value.trim();
       const password = document.getElementById("customerRegisterPassword").value;
       const c = await firebase.auth().createUserWithEmailAndPassword(email,password);
-      await bookingsDb.collection("users").doc(c.user.uid).set({name,phone,email,role:"customer",roles:["customer"],active:true,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+      try {
+        await bookingsDb.collection("users").doc(c.user.uid).set({name,phone,email,role:"customer",roles:["customer"],active:true,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+      } catch (profileError) {
+        // Avoid leaving an Auth account that cannot pass the app's role/profile checks.
+        try { await c.user.delete(); } catch (rollbackError) {
+          console.error("Customer Auth rollback failed:", rollbackError);
+        }
+        throw new Error("Customer profile save नहीं हुआ: " + profileError.message + ". कृपया दोबारा Register करें।");
+      }
       cm.textContent = "Registration सफल हुआ।"; await showCustomer(c.user);
     } catch(err) { cm.textContent = "Registration नहीं हुआ: " + err.message; }
   });
