@@ -401,6 +401,15 @@
       if (sequence !== routeLookupSequence) return;
       if (!routeData.routes || !routeData.routes.length) throw new Error("सड़क का रास्ता नहीं मिला");
       const km = Math.max(1, Math.round(routeData.routes[0].distance / 1000));
+      // Guard against incorrect geocoder matches (for example, a local Badlapur
+      // resolving to a distant place). Long trips remain supported, but require
+      // the customer to verify and enter the route distance manually.
+      if (km > 500) {
+        distanceField.value = "";
+        applyVehicleFareOptions();
+        status.textContent = "दूरी लगभग " + km + " KM आ रही है, जो गलत स्थान चुनने के कारण हो सकती है। कृपया Pickup/Drop में जिला और राज्य जोड़कर स्थान स्पष्ट करें या सही KM खुद भरें। गलत दूरी अपने-आप सेव नहीं की गई।";
+        return;
+      }
       distanceField.value = String(km);
       applyVehicleFareOptions();
       status.textContent = "अनुमानित सड़क दूरी: लगभग " + km + " KM (" + start.display_name.split(",").slice(0,2).join(",") + " से " + end.display_name.split(",").slice(0,2).join(",") + ")। यह अनुमान है; वास्तविक दूरी रास्ते के अनुसार बदल सकती है।";
