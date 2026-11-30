@@ -35,7 +35,7 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasOnly([
           'bookingId','name','mobile','vehicle','pickup','pickupCity','destination','travelDate',
           'travelTime','distanceKm','fareType','fareTypeLabel','extraDetails','estimatedFare','estimatedFareAmount',
-          'paymentOption','paymentOptionLabel','paymentAmountDue','paymentStatus','paymentUpiId',
+          'paymentOption','paymentOptionLabel','paymentAmountDue','paymentStatus','paymentUpiId','customerEmail',
           'status','fareQuoteStatus','appVersion','customerUid','customerEmail','createdAt'
         ])
         && request.resource.data.name is string
@@ -65,7 +65,9 @@ service cloud.firestore {
         && request.resource.data.fareQuoteStatus in ['requested','not_required']
         && request.resource.data.appVersion == 'V8'
         && (request.resource.data.customerUid == null
-          || (signedIn() && request.resource.data.customerUid == request.auth.uid));
+          || (signedIn() && request.resource.data.customerUid == request.auth.uid))
+        && (request.resource.data.customerEmail == null
+          || (signedIn() && request.resource.data.customerEmail == request.auth.token.email));
       allow read: if isAdmin()
         || (signedIn() && resource.data.customerUid == request.auth.uid)
         || (isActiveDriver() && resource.data.driverUid == request.auth.uid);
