@@ -147,7 +147,7 @@
       <label for="paymentOption">पेमेंट विकल्प / Payment Option</label>
       <select id="paymentOption" required>
         <option value="full">पूरा किराया (100%)</option>
-        <option value="advance">20% एडवांस</option>
+        <option value="advance">50% एडवांस</option>
       </select>
       <p class="note">UPI: mohammadayazkhan73-1@oksbi — किराया कन्फर्म होने के बाद भुगतान करें। भुगतान की पुष्टि Admin द्वारा की जाएगी।</p>
 
@@ -232,7 +232,7 @@
     <h3>संपर्क करें</h3>
     <p><strong>YAHA TOUR AND TRAVELS</strong></p>
     <p><strong>Office Address:</strong> Mir Manjur Travels &amp; Manjur House, Zafarabad Road, Ahamadpur, Uttar Pradesh</p>
-    <p><a href="https://www.google.com/maps/search/?api=1&amp;query=Mir%20Manjur%20Travels%20%26%20Manjur%20House%2C%20Zafarabad%20Road%2C%20Ahamadpur%2C%20Uttar%20Pradesh" target="_blank" rel="noopener">Google Maps पर रास्ता देखें</a></p>
+    <p><a href="https://www.google.com/maps/search/?api=1&amp;query=Mir%20Manjur%20Travels%50%26%20Manjur%20House%2C%20Zafarabad%20Road%2C%20Ahamadpur%2C%20Uttar%20Pradesh" target="_blank" rel="noopener">Google Maps पर रास्ता देखें</a></p>
     <p>पहला नंबर: <a href="tel:+918874547741">+91 88745 47741</a></p>
     <p>दूसरा नंबर: <a href="tel:+917068604325">+91 70686 04325</a></p>
     <button type="button" onclick="contactWhatsApp()">पहले नंबर पर WhatsApp करें</button>
@@ -344,7 +344,7 @@
         : "दूरी भरते ही अनुमानित किराया दिखेगा। / Estimated fare will appear when route distance is available.";
     }
     if (fareType === "fixed") {
-      note.textContent = "Fixed Rate: KM के हिसाब से नहीं। Admin पूरी यात्रा देखकर एक तय कुल रकम बताएगा। ग्राहक रकम देखकर मंजूर करेगा, तभी Booking आगे बढ़ेगी। 20% Advance या Full Payment का विकल्प किराया तय होने के बाद लागू होगा।";
+      note.textContent = "Fixed Rate: KM के हिसाब से नहीं। Admin पूरी यात्रा देखकर एक तय कुल रकम बताएगा। ग्राहक रकम देखकर मंजूर करेगा, तभी Booking आगे बढ़ेगी। 50% Advance या Full Payment का विकल्प किराया तय होने के बाद लागू होगा।";
     } else if (!fareType && isCar) {
       note.textContent = "कृपया Fixed Fare या Per KM चुनें। / Please choose Fixed Fare or Per KM.";
     } else if (!vehicle) {
@@ -492,9 +492,9 @@
       ? "₹" + estimatedKmFare.toLocaleString("en-IN") + " (लगभग; " + distance + " KM × ₹" + rate + "/KM)"
       : "फिक्स किराया चुना गया; कुल रकम Admin तय करेगा";
     const paymentAmount = fareType === "per_km"
-      ? (paymentOption === "advance" ? Math.ceil(estimatedKmFare * 0.20) : estimatedKmFare)
+      ? (paymentOption === "advance" ? Math.ceil(estimatedKmFare * 0.50) : estimatedKmFare)
       : null;
-    const paymentLabel = paymentOption === "advance" ? "20% Advance (किराया तय होने के बाद)" : "Full Payment (किराया तय होने के बाद)";
+    const paymentLabel = paymentOption === "advance" ? "50% Advance (किराया तय होने के बाद)" : "Full Payment (किराया तय होने के बाद)";
 
     const bookingId = "YTT-" + Date.now();
 
@@ -598,7 +598,7 @@
         if (b.fareType === "per_km" && Number(b.estimatedFareAmount) > 0) {
           const kmFare = document.createElement("p");
           kmFare.textContent = "अनुमानित कुल किराया: ₹" + Number(b.estimatedFareAmount).toLocaleString("en-IN") +
-            " | " + (b.paymentOption === "advance" ? "20% एडवांस देय: ₹" : "पूरा भुगतान देय: ₹") +
+            " | " + (b.paymentOption === "advance" ? "50% एडवांस देय: ₹" : "पूरा भुगतान देय: ₹") +
             Number(b.paymentAmountDue || b.estimatedFareAmount).toLocaleString("en-IN") +
             " — यह दूरी के आधार पर अनुमान है; अंतिम किराया यात्रा की वास्तविक दूरी के अनुसार होगा।";
           kmFare.style.cssText = "font-weight:700;background:#fff4c2;padding:10px;border-radius:6px;";
@@ -608,7 +608,7 @@
           const quote = document.createElement("p");
           const quotedTotal = Number(b.adminFareAmount || 0);
           const quotedDue = Number(b.paymentAmountDue || quotedTotal);
-          quote.textContent = "Admin का तय कुल किराया: ₹" + quotedTotal.toLocaleString("en-IN") + " | " + (b.paymentOption === "advance" ? "20% Advance अभी देय: ₹" : "पूरा भुगतान अभी देय: ₹") + quotedDue.toLocaleString("en-IN") + ". भुगतान Admin की पुष्टि के अनुसार करें।";
+          quote.textContent = "Admin का तय कुल किराया: ₹" + quotedTotal.toLocaleString("en-IN") + " | " + (b.paymentOption === "advance" ? "50% Advance अभी देय: ₹" : "पूरा भुगतान अभी देय: ₹") + quotedDue.toLocaleString("en-IN") + ". भुगतान Admin की पुष्टि के अनुसार करें।";
           quote.style.cssText = "font-weight:700;background:#fff4c2;padding:10px;border-radius:6px;";
           const accept = document.createElement("button");
           accept.type = "button"; accept.textContent = "किराया मंजूर करें और Booking करें";
@@ -993,7 +993,7 @@
             if (!Number.isSafeInteger(amount) || amount < 1) { alert("कृपया ₹1 या उससे अधिक सही कुल किराया भरें।"); return; }
             fareSave.disabled = true;
             try {
-              const due = b.paymentOption === "advance" ? Math.ceil(amount * 0.20) : amount;
+              const due = b.paymentOption === "advance" ? Math.ceil(amount * 0.50) : amount;
               await doc.ref.update({
                 adminFareAmount: amount,
                 fareQuoteStatus: "offered",
