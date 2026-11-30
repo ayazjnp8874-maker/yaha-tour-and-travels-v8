@@ -35,7 +35,7 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasOnly([
           'bookingId','name','mobile','vehicle','pickup','pickupCity','destination','travelDate',
           'travelTime','distanceKm','fareType','fareTypeLabel','extraDetails','estimatedFare','estimatedFareAmount',
-          'paymentOption','paymentOptionLabel','paymentAmountDue','paymentStatus','paymentUpiId','customerEmail',
+          'paymentOption','paymentOptionLabel','paymentAmountDue','paymentStatus','paymentUpiId',
           'status','fareQuoteStatus','appVersion','customerUid','customerEmail','createdAt'
         ])
         && request.resource.data.name is string
@@ -74,7 +74,7 @@ service cloud.firestore {
       allow update: if isAdmin()
         || (signedIn()
           && resource.data.customerUid == request.auth.uid
-          && resource.data.status in ['new','assigned']
+          && resource.data.status in ['new','awaiting_fare','assigned']
           && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['customerCancelRequested','customerCancelRequestedAt'])
           && request.resource.data.customerCancelRequested == true)
