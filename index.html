@@ -1134,17 +1134,70 @@
     adminMessage.textContent = "Logout ho gaya.";
   });
 
-  // Booking form offers only the four approved vehicle categories.
-  function loadBookingVehicles() {
+  // Customer booking vehicle options are loaded from the Admin-managed active vehicles.
+  // Only the four currently supported service categories are exposed to customers.
+  async function loadBookingVehicles() {
     const select = document.getElementById("vehicle");
     if (!select) return;
-    select.innerHTML = `
-      <option value="">Vehicle चुनें / Select Vehicle</option>
-      <option value="Ertiga" data-rate="14">Maruti Ertiga / मारुति अर्टिगा</option>
-      <option value="Dzire" data-rate="12">Maruti Dzire / मारुति डिजायर</option>
-      <option value="Auto Rickshaw" data-rate="0">Auto Rickshaw / ऑटो रिक्शा</option>
-      <option value="Bike" data-rate="0">Bike / बाइक</option>`;
-    applyVehicleFareOptions();
+    const previousValue = select.value;
+    const supported = [
+      {key:"ertiga", value:"Ertiga", label:"Maruti Ertiga / मारुति अर्टिगा", type:"Car"},
+      {key:"dzire", value:"Dzire", label:"Maruti Dzire / मारुति डिजायर", type:"Car"},
+      {key:"auto", value:"Auto Rickshaw", label:"Auto Rickshaw / ऑटो रिक्शा", type:"Auto"},
+      {key:"bike", value:"Bike", label:"Bike / बाइक", type:"Bike"}
+    ];
+    select.innerHTML = '<option value="">Vehicle चुनें / Select Vehicle</option>';
+    try {
+      if (!bookingsDb) throw new Error("Firebase connection unavailable");
+      const snap = await bookingsDb.collection("vehicles").where("active", "==", true).get();
+      const active = new Map();
+      snap.forEach(doc => {
+        const v = doc.data();
+        const name = String(v.name || "").trim().toLowerCase().replace(/[ _-]/g, "");
+        let key = "";
+        if ((name === "ertiga") && v.type === "Car") key = "ertiga";
+        else if ((name === "dzire" || name === "dzre") && v.type === "Car") key = "dzire";
+        else if ((name === "auto" || name === "autorickshaw" || name === "autorickshaw") && v.type === "Auto") key = "auto";
+        else if (name === "bike" && v.type === "Bike") key = "bike";
+        if (!key) return;
+        const candidate = {
+          docId: doc.id,
+          rate: (key === "auto" || key === "bike" || v.fareType === "fixed") ? 0 : Number(v.ratePerKm || 0),
+          createdAt: v.updatedAt || v.createdAt || null
+        };
+        const current = active.get(key);
+        const timeOf = item => item && item.createdAt && typeof item.createdAt.toMillis === "function" ? item.createdAt.toMillis() : 0;
+        if (!current || timeOf(candidate) > timeOf(current)) active.set(key, candidate);
+      });
+      supported.forEach(item => {
+        const v = active.get(item.key);
+        if (!v) return;
+        if (item.type === "Car" && (!Number.isFinite(v.rate) || v.rate <= 0)) return;
+        const option = document.createElement("option");
+        option.value = item.value;
+        option.textContent = item.label;
+        option.dataset.rate = String(v.rate);
+        select.appendChild(option);
+      });
+      if (select.querySelector('option[value="' + previousValue + '"]')) select.value = previousValue;
+      if (select.options.length === 1) {
+        const empty = document.createElement("option");
+        empty.value = "";
+        empty.textContent = "अभी कोई Active वाहन उपलब्ध नहीं है।";
+        empty.disabled = true;
+        select.appendChild(empty);
+      }
+      applyVehicleFareOptions();
+    } catch (error) {
+      console.error("Active vehicle list could not be loaded:", error);
+      select.innerHTML = `
+        <option value="">Vehicle चुनें / Select Vehicle</option>
+        <option value="Ertiga" data-rate="14">Maruti Ertiga / मारुति अर्टिगा</option>
+        <option value="Dzire" data-rate="12">Maruti Dzire / मारुति डिजायर</option>
+        <option value="Auto Rickshaw" data-rate="0">Auto Rickshaw / ऑटो रिक्शा</option>
+        <option value="Bike" data-rate="0">Bike / बाइक</option>`;
+      applyVehicleFareOptions();
+    }
   }
   loadBookingVehicles();
 
