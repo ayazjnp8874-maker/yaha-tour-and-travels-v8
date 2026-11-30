@@ -1244,7 +1244,8 @@
         type:document.getElementById("vehicleType").value,
         fareType:document.getElementById("vehicleFareMode").value,
         ratePerKm:document.getElementById("vehicleFareMode").value==="fixed"?0:Number(document.getElementById("vehicleRate").value),
-        note:document.getElementById("vehicleNote").value.trim()
+        note:document.getElementById("vehicleNote").value.trim(),
+        updatedAt:firebase.firestore.FieldValue.serverTimestamp()
       };
       if(!vehicleData.name || !Number.isFinite(vehicleData.ratePerKm) || vehicleData.ratePerKm<0 || (vehicleData.fareType==="per_km" && vehicleData.ratePerKm<=0))
         throw new Error("Vehicle name भरें। Per KM के लिए ₹/KM rate 0 से अधिक रखें; Fixed Fare में rate अपने-आप 0 रहेगा।");
