@@ -463,8 +463,8 @@
     const paymentOption = document.getElementById("paymentOption").value;
 
     if (fareType === "fixed" && !firebase.auth().currentUser) {
-      alert("फिक्स किराया पाने और मंजूर करने के लिए पहले Customer Register या Login करें।");
-      document.getElementById("customerAccountArea").scrollIntoView({behavior:"smooth",block:"center"});
+      alert("फिक्स किराया पाने और मंजूर करने के लिए पहले ऊपर दिए गए Unified Login से Login करें या नया Customer Account बनाएँ।");
+      document.getElementById("unifiedLoginPanel").scrollIntoView({behavior:"smooth",block:"center"});
       return;
     }
     if (!/^[0-9]{10}$/.test(mobile)) {
