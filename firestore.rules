@@ -90,7 +90,11 @@ service cloud.firestore {
           && resource.data.driverUid == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['status','driverUpdatedAt'])
-          && request.resource.data.status in ['assigned','accepted','started','completed']);
+          && (
+            (resource.data.status == 'assigned' && request.resource.data.status == 'accepted')
+            || (resource.data.status == 'accepted' && request.resource.data.status == 'started')
+            || (resource.data.status == 'started' && request.resource.data.status == 'completed')
+          ));
       allow delete: if isAdmin();
     }
   }
