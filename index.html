@@ -1040,21 +1040,44 @@
           card.appendChild(cancelNotice);
         }
         const status = document.createElement("select");
-        ["awaiting_fare", "new", "accepted", "assigned", "started", "completed", "cancelled"].forEach((value) => {
+        const currentBookingStatus = b.status || "new";
+        const adminNextStatuses = ({
+          awaiting_fare: ["cancelled"],
+          new: ["accepted", "cancelled"],
+          accepted: ["assigned", "cancelled"],
+          assigned: ["cancelled"],
+          started: ["completed", "cancelled"],
+          completed: [],
+          cancelled: []
+        })[currentBookingStatus] || [];
+        [currentBookingStatus, ...adminNextStatuses].forEach((value) => {
           const option = document.createElement("option");
           option.value = value;
-          option.textContent = value;
-          if ((b.status || "new") === value) option.selected = true;
+          option.textContent = ({awaiting_fare:"किराया तय होना बाकी",new:"नई Booking",accepted:"Team ने Confirm की",assigned:"Driver Assign",started:"यात्रा शुरू",completed:"यात्रा पूरी",cancelled:"रद्द"})[value] || value;
+          if (currentBookingStatus === value) option.selected = true;
           status.appendChild(option);
         });
         status.addEventListener("change", async () => {
+          const nextStatus = status.value;
+          if (nextStatus === currentBookingStatus) return;
+          if (nextStatus === "assigned" && !b.driverUid) {
+            alert("पहले Driver assign करें।");
+            status.value = currentBookingStatus;
+            return;
+          }
+          if (b.fareType === "fixed" && ["accepted", "assigned", "started", "completed"].includes(nextStatus) && b.fareQuoteStatus !== "accepted") {
+            alert("पहले Customer से Fixed Fare Accept करवाएँ।");
+            status.value = currentBookingStatus;
+            return;
+          }
           status.disabled = true;
           try {
-            await doc.ref.update({ status: status.value });
-            adminMessage.textContent = "Booking status update ho gaya.";
+            await doc.ref.update({ status: nextStatus });
+            b.status = nextStatus;
+            adminMessage.textContent = "Booking status update हो गया।";
           } catch (err) {
             adminMessage.textContent = "Status update nahi hua: " + err.message;
-            status.value = b.status || "new";
+            status.value = currentBookingStatus;
           } finally {
             status.disabled = false;
           }
@@ -1083,6 +1106,10 @@
         assignButton.addEventListener("click", async () => {
           if (b.fareType === "fixed" && b.fareQuoteStatus !== "accepted") {
             alert("पहले Admin का तय किराया Customer से Accept करवाएँ, उसके बाद Driver assign करें।");
+            return;
+          }
+          if ((b.status || "new") !== "accepted" && b.driverUid !== driverSelect.value) {
+            alert("पहले Admin Dashboard में Booking को Team ने Confirm की (Accepted) स्थिति में लाएँ।");
             return;
           }
           if (["cancelled", "completed"].includes(b.status)) {
