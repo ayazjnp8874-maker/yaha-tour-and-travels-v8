@@ -194,6 +194,7 @@
         <button type="submit" id="vehicleSaveButton">Vehicle Save करें</button>
         <button type="button" id="vehicleCancelEdit" hidden>Editing रद्द करें</button>
       </form><div id="vehicleList"></div>
+      <button type="button" id="freshVehicleSetup">चार सही वाहन रखें / पुराने डुप्लिकेट हटाएँ</button>
       <h3>Driver Profiles</h3>
       <p class="note">Driver का Firebase Auth account पहले बनाएं, फिर उसका UID यहाँ जोड़ें।</p>
       <form id="driverProfileForm">
@@ -1299,6 +1300,49 @@
       ds.forEach(d=>{ const v=d.data(), row=document.createElement("div"); row.style.cssText="border:1px solid #ddd;padding:10px;margin:8px 0;border-radius:8px"; const info=document.createElement("p"); info.textContent=(v.name||v.email||d.id)+" | "+(v.phone||"")+" | "+(v.active===true?"Active":"Inactive"); row.appendChild(info); const edit=document.createElement("button"); edit.type="button"; edit.textContent="Edit Driver"; edit.addEventListener("click",()=>{document.getElementById("driverUidInput").value=d.id;document.getElementById("driverNameInput").value=v.name||"";document.getElementById("driverEmailInput").value=v.email||"";document.getElementById("driverPhoneInput").value=v.phone||"";document.getElementById("driverProfileForm").scrollIntoView({behavior:"smooth",block:"center"});document.getElementById("adminMessage").textContent="Driver details बदलकर Save करें।"}); row.appendChild(edit); const b=document.createElement("button"); b.type="button"; b.textContent=v.active===true?"Deactivate":"Activate"; b.addEventListener("click",async()=>{b.disabled=true; try { await d.ref.update({active:v.active!==true}); document.getElementById("adminMessage").textContent="Driver status update ho gaya."; await loadAdminResources(); } catch(err) { document.getElementById("adminMessage").textContent="Driver status update nahi hua: "+err.message; b.disabled=false; }}); row.appendChild(b); dl.appendChild(row); });
     } catch(err) { vl.textContent="Vehicle/Driver data load नहीं हुआ: "+err.message; dl.textContent="Firebase Rules जाँचें: "+err.message; }
   }
+  // Admin-only fresh vehicle setup: retain one canonical record for each supported vehicle.
+  document.getElementById("freshVehicleSetup").addEventListener("click", async () => {
+    const button=document.getElementById("freshVehicleSetup");
+    const message=document.getElementById("adminMessage");
+    if (!firebase.auth().currentUser || !unifiedProfile || (unifiedProfile.role !== "admin" && !(Array.isArray(unifiedProfile.roles) && unifiedProfile.roles.includes("admin")))) {
+      message.textContent="यह सुविधा केवल Admin login में उपलब्ध है।"; return;
+    }
+    if (!window.confirm("पुष्टि करें: पुराने/डुप्लिकेट वाहन रिकॉर्ड हटाकर केवल Ertiga ₹14/KM, Dzire ₹12/KM, Auto Rickshaw Fixed Fare और Bike Fixed Fare रखे जाएँगे। यह कार्रवाई वापस नहीं होगी।")) return;
+    button.disabled=true; message.textContent="Vehicle list fresh की जा रही है...";
+    try {
+      const definitions=[
+        {key:"ertiga",name:"Ertiga",type:"Car",fareType:"per_km",ratePerKm:14},
+        {key:"dzire",name:"Dzire",type:"Car",fareType:"per_km",ratePerKm:12},
+        {key:"auto",name:"Auto Rickshaw",type:"Auto",fareType:"fixed",ratePerKm:0},
+        {key:"bike",name:"Bike",type:"Bike",fareType:"fixed",ratePerKm:0}
+      ];
+      const snap=await bookingsDb.collection("vehicles").get();
+      const docs=snap.docs.map(d=>({doc:d,data:d.data()}));
+      const used=new Set();
+      const batch=bookingsDb.batch();
+      let removed=0, created=0;
+      for (const item of definitions) {
+        const matches=docs.filter(x=>{
+          const n=String(x.data.name||"").trim().toLowerCase();
+          const t=String(x.data.type||"").trim().toLowerCase();
+          if(item.key==="ertiga") return t==="car" && n.includes("ertiga");
+          if(item.key==="dzire") return t==="car" && (n.includes("dzire") || n==="dzre");
+          if(item.key==="auto") return t==="auto" || n.includes("auto");
+          return t==="bike" || n.includes("bike");
+        }).sort((a,b)=>Number(b.data.active===true)-Number(a.data.active===true));
+        const keep=matches.find(x=>!used.has(x.doc.id));
+        const payload={name:item.name,type:item.type,fareType:item.fareType,ratePerKm:item.ratePerKm,note:"",active:true,updatedAt:firebase.firestore.FieldValue.serverTimestamp()};
+        if(keep){ used.add(keep.doc.id); batch.set(keep.doc.ref,payload,{merge:true}); }
+        else { const ref=bookingsDb.collection("vehicles").doc(); batch.set(ref,{...payload,createdAt:firebase.firestore.FieldValue.serverTimestamp()}); created++; }
+      }
+      for(const item of docs){ if(!used.has(item.doc.id)){ batch.delete(item.doc.ref); removed++; } }
+      await batch.commit();
+      message.textContent="Fresh Vehicle Setup पूरा: 4 सही वाहन Active हैं; "+removed+" पुराने/डुप्लिकेट रिकॉर्ड हटे; "+created+" नए रिकॉर्ड बने।";
+      await loadAdminResources(); await loadBookingVehicles();
+    } catch(err){ message.textContent="Vehicle setup पूरा नहीं हुआ: "+err.message; }
+    finally{ button.disabled=false; }
+  });
+
   // Admin-only cleanup actions. These deliberately keep vehicle records and admin accounts.
   async function deleteAllBookingRecords() {
     if (!bookingsDb || !firebase.auth().currentUser) throw new Error("Admin login आवश्यक है।");
