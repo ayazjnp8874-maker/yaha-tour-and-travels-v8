@@ -732,7 +732,17 @@
   });
   document.getElementById("refreshCustomerBookings").addEventListener("click",loadCustomerBookings);
   document.getElementById("customerLogout").addEventListener("click",async()=>{
-    await firebase.auth().signOut(); ca.hidden=true; crf.hidden=false; clf.hidden=false; cb.textContent=""; cm.textContent="Logout हो गया।";
+    await firebase.auth().signOut();
+    ca.hidden=true; crf.hidden=false; clf.hidden=false; cb.textContent="";
+    document.getElementById("customerPanel").hidden=true;
+    document.getElementById("adminPanel").hidden=true;
+    document.getElementById("driverPanel").hidden=true;
+    document.getElementById("adminDashboard").hidden=true;
+    document.getElementById("driverDashboard").hidden=true;
+    document.getElementById("unifiedRoles").hidden=true;
+    document.getElementById("unifiedLoginForm").hidden=false;
+    unifiedUser=null; unifiedProfile=null;
+    cm.textContent="Logout हो गया। अब दोबारा Unified Login कर सकते हैं।";
   });
 
   let installPrompt = null;
@@ -1191,7 +1201,14 @@
     adminDashboard.hidden = true;
     adminLoginForm.hidden = false;
     adminBookings.textContent = "";
-    adminMessage.textContent = "Logout ho gaya.";
+    document.getElementById("adminPanel").hidden = true;
+    document.getElementById("customerPanel").hidden = true;
+    document.getElementById("driverPanel").hidden = true;
+    document.getElementById("driverDashboard").hidden = true;
+    document.getElementById("unifiedRoles").hidden = true;
+    document.getElementById("unifiedLoginForm").hidden = false;
+    unifiedUser = null; unifiedProfile = null;
+    adminMessage.textContent = "Logout हो गया। अब दोबारा Unified Login कर सकते हैं।";
   });
 
   // Customer booking vehicle options are loaded from the Admin-managed active vehicles.
@@ -1501,9 +1518,14 @@
     await firebase.auth().signOut();
     driverDashboard.hidden = true; driverLoginForm.hidden = true;
     document.getElementById("driverPanel").hidden = true;
+    document.getElementById("customerPanel").hidden = true;
+    document.getElementById("adminPanel").hidden = true;
+    document.getElementById("adminDashboard").hidden = true;
     document.getElementById("unifiedRoles").hidden = true;
     document.getElementById("unifiedLoginForm").hidden = false;
-    driverBookings.textContent = ""; driverMessage.textContent = "Logout हो गया। अब Unified Login करें।";
+    driverBookings.textContent = "";
+    unifiedUser = null; unifiedProfile = null;
+    driverMessage.textContent = "Logout हो गया। अब Unified Login करें।";
     document.getElementById("unifiedLoginForm").scrollIntoView({behavior:"smooth",block:"center"});
   });
 
@@ -1604,6 +1626,13 @@
     document.getElementById("customerPanel").hidden=true;
     document.getElementById("adminPanel").hidden=true;
     document.getElementById("driverPanel").hidden=true;
+    document.getElementById("adminDashboard").hidden=true;
+    document.getElementById("driverDashboard").hidden=true;
+    document.getElementById("customerAccountArea").hidden=true;
+    document.getElementById("customerRegisterForm").hidden=false;
+    document.getElementById("customerLoginForm").hidden=true;
+    document.getElementById("adminLoginForm").hidden=true;
+    document.getElementById("driverLoginForm").hidden=true;
   });
 </script>
 
