@@ -76,7 +76,7 @@
 
 <section class="card" id="customerPanel" hidden>
 <h2>Customer Login / Registration</h2>
-<p class="note">Account बनाकर अपनी bookings देख सकते हैं। बिना account भी booking कर सकते हैं।</p>
+<p class="note">Booking, किराया मंजूरी और भुगतान विकल्प चुनने के लिए Customer Account बनाकर Unified Login करें।</p>
 <form id="customerRegisterForm">
 <h3>नया Account</h3>
 <label for="customerAccountName">नाम</label><input id="customerAccountName" required>
@@ -145,12 +145,7 @@
       <label for="travelTime">यात्रा का समय</label>
       <input id="travelTime" type="time" required>
 
-      <label for="paymentOption">पेमेंट विकल्प / Payment Option</label>
-      <select id="paymentOption" required>
-        <option value="full">पूरा किराया (100%)</option>
-        <option value="advance">50% एडवांस</option>
-      </select>
-      <p class="note">UPI: mohammadayazkhan73-1@oksbi — किराया कन्फर्म होने के बाद भुगतान करें। भुगतान की पुष्टि Admin द्वारा की जाएगी।</p>
+      <p class="note">किराया Admin द्वारा कन्फर्म होने के बाद ही आप 50% एडवांस या 100% भुगतान चुन सकेंगे। UPI: mohammadayazkhan73-1@oksbi — भुगतान की पुष्टि Admin द्वारा की जाएगी।</p>
 
       <label for="message">अन्य जानकारी / Additional Details</label>
       <textarea id="message" placeholder="अपनी कोई अतिरिक्त जानकारी लिखें"></textarea>
@@ -476,10 +471,9 @@
     const isCar = vehicle === "Ertiga" || vehicle === "Dzire";
     const fareType = isCar ? document.getElementById("fareType").value : (vehicle ? "fixed" : "");
     const extra = document.getElementById("message").value.trim();
-    const paymentOption = document.getElementById("paymentOption").value;
 
-    if (fareType === "fixed" && !firebase.auth().currentUser) {
-      alert("फिक्स किराया पाने और मंजूर करने के लिए पहले ऊपर दिए गए Unified Login से Login करें या नया Customer Account बनाएँ।");
+    if (!firebase.auth().currentUser) {
+      alert("किराया कन्फर्म करने और 50%/100% भुगतान विकल्प चुनने के लिए पहले Unified Login करें या Customer Account बनाएँ।");
       document.getElementById("unifiedLoginPanel").scrollIntoView({behavior:"smooth",block:"center"});
       return;
     }
@@ -507,10 +501,7 @@
     const estimate = fareType === "per_km"
       ? "₹" + estimatedKmFare.toLocaleString("en-IN") + " (लगभग; " + distance + " KM × ₹" + rate + "/KM)"
       : "फिक्स किराया चुना गया; कुल रकम Admin तय करेगा";
-    const paymentAmount = fareType === "per_km"
-      ? (paymentOption === "advance" ? Math.ceil(estimatedKmFare * 0.50) : estimatedKmFare)
-      : null;
-    const paymentLabel = paymentOption === "advance" ? "50% Advance (किराया तय होने के बाद)" : "Full Payment (किराया तय होने के बाद)";
+    const paymentLabel = "किराया कन्फर्म होने के बाद चुनें";
 
     const bookingId = "YTT-" + Date.now();
 
@@ -528,8 +519,8 @@
       "Distance: " + (distance ? distance + " KM" : "Not provided") + "\n" +
       "Fare Type: " + fareTypeLabel + "\n" +
       "Estimated Fare: " + estimate + "\n" +
-      "Payment Option: " + paymentLabel + "\n" +
-      "Payment Amount: " + (paymentAmount === null ? "Fare confirmation ke baad" : "₹" + paymentAmount) + "\n" +
+      "Payment Option: किराया कन्फर्म होने के बाद चुनें\n" +
+      "Payment Amount: Admin की पुष्टि के बाद तय होगा\n" +
       "UPI ID: mohammadayazkhan73-1@oksbi\n" +
       "Other Details: " + (extra || "None") + "\n\n" +
       "Please confirm my booking and payment amount.";
@@ -554,12 +545,12 @@
           extraDetails: extra,
           estimatedFare: estimate,
           estimatedFareAmount: estimatedKmFare, // Per-KM fare is a rate-based estimate; fixed fare remains null until Admin quotes.
-          paymentOption: paymentOption,
+          paymentOption: "pending",
           paymentOptionLabel: paymentLabel,
-          paymentAmountDue: paymentAmount,
+          paymentAmountDue: null,
           paymentStatus: "unpaid",
           paymentUpiId: "mohammadayazkhan73-1@oksbi",
-          status: fareType === "fixed" ? "awaiting_fare" : "new",
+          status: "awaiting_fare",
           fareQuoteStatus: fareType === "fixed" ? "requested" : "not_required",
           appVersion: "V8",
           customerUid: firebase.auth().currentUser ? firebase.auth().currentUser.uid : null,
@@ -647,33 +638,44 @@
         item.append(h,p);
         if (b.fareType === "per_km" && Number(b.estimatedFareAmount) > 0) {
           const kmFare = document.createElement("p");
-          kmFare.textContent = "अनुमानित कुल किराया: ₹" + Number(b.estimatedFareAmount).toLocaleString("en-IN") +
-            " | " + (b.paymentOption === "advance" ? "50% एडवांस देय: ₹" : "पूरा भुगतान देय: ₹") +
-            Number(b.paymentAmountDue || b.estimatedFareAmount).toLocaleString("en-IN") +
-            " — यह दूरी के आधार पर अनुमान है; अंतिम किराया यात्रा की वास्तविक दूरी के अनुसार होगा।";
+          const kmTotal = Number(b.adminFareAmount || b.estimatedFareAmount);
+          kmFare.textContent = (b.fareQuoteStatus === "offered" || b.fareQuoteStatus === "accepted" ? "Admin द्वारा कन्फर्म कुल किराया: ₹" : "अनुमानित कुल किराया: ₹") + kmTotal.toLocaleString("en-IN") +
+            (b.paymentOption === "pending" || !b.paymentOption ? " — 50% या 100% भुगतान विकल्प किराया कन्फर्म होने के बाद चुनें।" : " | " + (b.paymentOption === "advance" ? "50% एडवांस देय: ₹" : "पूरा भुगतान देय: ₹") + Number(b.paymentAmountDue || kmTotal).toLocaleString("en-IN"));
           kmFare.style.cssText = "font-weight:700;background:#fff4c2;padding:10px;border-radius:6px;";
           item.appendChild(kmFare);
         }
-        if (b.fareType === "fixed" && b.fareQuoteStatus === "offered" && b.customerUid === user.uid && !["completed", "cancelled"].includes(b.status)) {
+        if (b.fareQuoteStatus === "offered" && b.customerUid === user.uid && !["completed", "cancelled"].includes(b.status)) {
           const quote = document.createElement("p");
-          const quotedTotal = Number(b.adminFareAmount || 0);
-          const quotedDue = Number(b.paymentAmountDue || quotedTotal);
-          quote.textContent = "Admin का तय कुल किराया: ₹" + quotedTotal.toLocaleString("en-IN") + " | " + (b.paymentOption === "advance" ? "50% Advance अभी देय: ₹" : "पूरा भुगतान अभी देय: ₹") + quotedDue.toLocaleString("en-IN") + ". भुगतान Admin की पुष्टि के अनुसार करें।";
+          const quotedTotal = Number(b.adminFareAmount || b.estimatedFareAmount || 0);
+          quote.textContent = "Admin द्वारा कन्फर्म कुल किराया: ₹" + quotedTotal.toLocaleString("en-IN") + ". अब भुगतान विकल्प चुनें।";
           quote.style.cssText = "font-weight:700;background:#fff4c2;padding:10px;border-radius:6px;";
+          const paymentChoice = document.createElement("select");
+          paymentChoice.style.cssText = "width:100%;padding:10px;margin:6px 0;";
+          paymentChoice.innerHTML = '<option value="">Payment Option चुनें</option><option value="advance">50% एडवांस</option><option value="full">100% पूरा भुगतान</option>';
           const accept = document.createElement("button");
           accept.type = "button"; accept.textContent = "किराया मंजूर करें और Booking करें";
           accept.style.cssText = "background:#16803c;color:white;padding:10px;border:0;border-radius:6px;";
           const result = document.createElement("small"); result.style.display = "block";
           accept.addEventListener("click", async () => {
-            if (!confirm("क्या आप ₹" + Number(b.adminFareAmount || 0) + " किराये पर Booking मंजूर करते हैं?")) return;
+            const choice = paymentChoice.value;
+            if (!choice) { result.textContent = "पहले 50% या 100% भुगतान विकल्प चुनें।"; return; }
+            if (!confirm("क्या आप ₹" + quotedTotal.toLocaleString("en-IN") + " कुल किराया और " + (choice === "advance" ? "50% एडवांस" : "100% भुगतान") + " मंजूर करते हैं?")) return;
             accept.disabled = true;
+            const due = choice === "advance" ? Math.ceil(quotedTotal * 0.50) : quotedTotal;
             try {
-              await doc.ref.update({fareQuoteStatus:"accepted",fareAcceptedAt:firebase.firestore.FieldValue.serverTimestamp(),status:"new"});
-              result.textContent = "किराया मंजूर हो गया। आपकी Booking Admin को भेज दी गई है।";
+              await doc.ref.update({
+                fareQuoteStatus:"accepted",
+                fareAcceptedAt:firebase.firestore.FieldValue.serverTimestamp(),
+                status:"new",
+                paymentOption:choice,
+                paymentOptionLabel:choice === "advance" ? "50% Advance" : "100% Full Payment",
+                paymentAmountDue:due
+              });
+              result.textContent = "किराया और भुगतान विकल्प मंजूर हो गया। अभी देय रकम: ₹" + due.toLocaleString("en-IN") + ".";
               await loadCustomerBookings();
             } catch(err) { result.textContent = "मंजूरी नहीं हुई: " + err.message; accept.disabled = false; }
           });
-          item.append(quote,accept,result);
+          item.append(quote,paymentChoice,accept,result);
         }
 
         // Payment status must be visible for every booking, not only fixed-fare quotes.
@@ -692,9 +694,9 @@
           item.appendChild(paymentNote);
         }
 
-        if (b.fareType === "fixed" && b.fareQuoteStatus === "requested") {
-          const pending = document.createElement("p"); pending.textContent = "किराया तय होकर आने तक Booking Confirm नहीं है।"; item.appendChild(pending);
-        } else if (b.fareType === "fixed" && b.fareQuoteStatus === "accepted") {
+        if (b.fareQuoteStatus !== "offered" && b.fareQuoteStatus !== "accepted" && b.status === "awaiting_fare") {
+          const pending = document.createElement("p"); pending.textContent = "Admin द्वारा कुल किराया कन्फर्म होने तक Booking आगे नहीं बढ़ेगी।"; item.appendChild(pending);
+        } else if (b.fareQuoteStatus === "accepted") {
           const accepted = document.createElement("p"); accepted.textContent = "आपने ₹" + Number(b.adminFareAmount || 0).toLocaleString("en-IN") + " किराया मंजूर कर दिया है।"; item.appendChild(accepted);
         }
         if (["new","awaiting_fare","assigned"].includes(b.status || "new") && b.customerUid === user.uid) {
@@ -1070,13 +1072,14 @@
             if (!Number.isSafeInteger(amount) || amount < 1) { alert("कृपया ₹1 या उससे अधिक सही कुल किराया भरें।"); return; }
             fareSave.disabled = true;
             try {
-              const due = b.paymentOption === "advance" ? Math.ceil(amount * 0.50) : amount;
               await doc.ref.update({
                 adminFareAmount: amount,
                 fareQuoteStatus: "offered",
                 estimatedFareAmount: amount,
                 estimatedFare: "₹" + amount.toLocaleString("en-IN") + " (Admin द्वारा तय)",
-                paymentAmountDue: due,
+                paymentAmountDue: null,
+                paymentOption: "pending",
+                paymentOptionLabel: "किराया कन्फर्म होने के बाद चुनें",
                 fareSetAt: firebase.firestore.FieldValue.serverTimestamp()
               });
               adminMessage.textContent = "फिक्स किराया ग्राहक के Dashboard में भेज दिया गया है।";
@@ -1090,8 +1093,35 @@
           card.appendChild(fareEditor);
         } else if (b.fareType === "per_km") {
           const fareInfo = document.createElement("p");
-          fareInfo.textContent = "Per KM Booking: ₹" + (b.vehicle === "Ertiga" ? "14" : b.vehicle === "Dzire" ? "12" : "—") + "/KM. Admin Fixed Fare यहाँ लागू नहीं होगा।";
+          const perKmTotal = Number(b.adminFareAmount || b.estimatedFareAmount || 0);
+          fareInfo.textContent = "Per KM Booking: ₹" + (b.vehicle === "Ertiga" ? "14" : b.vehicle === "Dzire" ? "12" : "—") + "/KM | " + (b.fareQuoteStatus === "offered" || b.fareQuoteStatus === "accepted" ? "ग्राहक को भेजा गया कन्फर्म किराया: ₹" + perKmTotal.toLocaleString("en-IN") : "अनुमानित किराया: ₹" + perKmTotal.toLocaleString("en-IN"));
           card.appendChild(fareInfo);
+          if (b.fareQuoteStatus !== "accepted" && b.fareQuoteStatus !== "offered") {
+            const confirmFare = document.createElement("button");
+            confirmFare.type = "button";
+            confirmFare.textContent = "किराया कन्फर्म करके ग्राहक को भेजें";
+            confirmFare.addEventListener("click", async () => {
+              const amount = Math.round(Number(b.estimatedFareAmount || 0));
+              if (!Number.isSafeInteger(amount) || amount < 1) { alert("पहले सही दूरी और अनुमानित किराया जाँचें।"); return; }
+              if (!confirm("क्या ₹" + amount.toLocaleString("en-IN") + " Per KM कुल किराया ग्राहक को कन्फर्म भेजना है?")) return;
+              confirmFare.disabled = true;
+              try {
+                await doc.ref.update({
+                  adminFareAmount:amount,
+                  estimatedFareAmount:amount,
+                  estimatedFare:"₹" + amount.toLocaleString("en-IN") + " (Admin द्वारा कन्फर्म)",
+                  fareQuoteStatus:"offered",
+                  paymentOption:"pending",
+                  paymentOptionLabel:"किराया कन्फर्म होने के बाद चुनें",
+                  paymentAmountDue:null,
+                  fareSetAt:firebase.firestore.FieldValue.serverTimestamp()
+                });
+                adminMessage.textContent = "Per KM किराया ग्राहक के Dashboard में भेज दिया गया है।";
+                await loadAdminBookings();
+              } catch(err) { alert("किराया कन्फर्म नहीं हुआ: " + err.message); confirmFare.disabled = false; }
+            });
+            card.appendChild(confirmFare);
+          }
         }
         if (b.customerCancelRequested === true) {
           const cancelNotice = document.createElement("p");

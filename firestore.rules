@@ -54,9 +54,8 @@ service cloud.firestore {
             && request.resource.data.distanceKm > 0
             && request.resource.data.estimatedFareAmount is number
             && request.resource.data.estimatedFareAmount == request.resource.data.distanceKm * (request.resource.data.vehicle == 'Ertiga' ? 14 : 12)
-            && request.resource.data.paymentAmountDue is number
-            && request.resource.data.paymentAmountDue == (request.resource.data.paymentOption == 'advance' ? math.ceil(request.resource.data.estimatedFareAmount * 0.50) : request.resource.data.estimatedFareAmount)))
-        && request.resource.data.paymentOption in ['full','advance']
+            && request.resource.data.paymentAmountDue == null))
+        && request.resource.data.paymentOption in ['pending','full','advance']
         && request.resource.data.paymentOptionLabel is string
         && request.resource.data.paymentStatus == 'unpaid'
         && request.resource.data.paymentUpiId is string
@@ -80,12 +79,17 @@ service cloud.firestore {
           && request.resource.data.customerCancelRequested == true)
         || (signedIn()
           && resource.data.customerUid == request.auth.uid
-          && resource.data.fareType == 'fixed'
           && resource.data.fareQuoteStatus == 'offered'
-          && resource.data.status == 'awaiting_fare'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fareQuoteStatus','fareAcceptedAt','status'])
+          && resource.data.status in ['awaiting_fare','new']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fareQuoteStatus','fareAcceptedAt','status','paymentOption','paymentOptionLabel','paymentAmountDue'])
           && request.resource.data.fareQuoteStatus == 'accepted'
-          && request.resource.data.status == 'new')
+          && request.resource.data.status == 'new'
+          && request.resource.data.paymentOption in ['advance','full']
+          && request.resource.data.paymentOptionLabel is string
+          && request.resource.data.paymentAmountDue is number
+          && request.resource.data.paymentAmountDue == (request.resource.data.paymentOption == 'advance'
+            ? math.ceil((resource.data.adminFareAmount is number ? resource.data.adminFareAmount : resource.data.estimatedFareAmount) * 0.50)
+            : (resource.data.adminFareAmount is number ? resource.data.adminFareAmount : resource.data.estimatedFareAmount)))
         || (isActiveDriver()
           && resource.data.driverUid == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys()
