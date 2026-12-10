@@ -40,21 +40,21 @@
     <h2>हमारी सेवाएं</h2>
     <div class="fare">
       <span>Maruti Ertiga</span>
-      <span>₹14 / KM</span>
+      <span>₹14 / KM या Fixed Fare / फिक्स कुल किराया</span>
     </div>
     <div class="fare">
       <span>Maruti Dzire</span>
-      <span>₹12 / KM</span>
+      <span>₹12 / KM या Fixed Fare / फिक्स कुल किराया</span>
     </div>
     <div class="fare">
       <span>Auto Rickshaw / ऑटो</span>
-      <span>फिक्स किराया</span>
+      <span>Fixed Fare / फिक्स कुल किराया (Admin से)</span>
     </div>
     <div class="fare">
       <span>Bike / बाइक</span>
-      <span>फिक्स किराया</span>
+      <span>Fixed Fare / फिक्स कुल किराया (Admin से)</span>
     </div>
-    <p class="note">* अंतिम किराया दूरी, यात्रा और उपलब्धता के अनुसार कन्फर्म किया जाएगा।</p>
+    <p class="note">* Ertiga और Dzire में Per KM या Fixed Fare चुनें। Auto Rickshaw और Bike में Fixed Fare रहेगा। Fixed Fare में Admin पूरी यात्रा देखकर कुल रकम भेजेगा; ग्राहक मंजूर करेगा, तभी Booking आगे बढ़ेगी। अंतिम किराया दूरी, यात्रा और उपलब्धता के अनुसार कन्फर्म होगा।</p>
   </section>
 
 <section class="card" id="unifiedLoginPanel">
@@ -185,7 +185,7 @@
         <label for="vehicleName">Vehicle Name</label><input id="vehicleName" placeholder="Ertiga / Dzire / Bike" required>
         <label for="vehicleType">Type</label><select id="vehicleType"><option value="Car">Car</option><option value="Bike">Bike</option><option value="Auto">Auto</option></select>
         <label for="vehicleFareMode">Fare Type</label><select id="vehicleFareMode"><option value="per_km">Per KM</option><option value="fixed">Fixed Fare</option></select>
-        <label for="vehicleRate">Rate (₹/KM; Fixed Fare में 0 रखें)</label><input id="vehicleRate" type="number" min="0" value="0" required>
+        <label for="vehicleRate">Per KM Rate (₹/KM; Fixed Fare के साथ भी Car की KM दर रखें)</label><input id="vehicleRate" type="number" min="0" value="0" required>
         <label for="vehicleNote">Details</label><input id="vehicleNote" placeholder="Own / Attached / Model / Number">
         <button type="submit" id="vehicleSaveButton">Vehicle Save करें</button>
         <button type="button" id="vehicleCancelEdit" hidden>Editing रद्द करें</button>
@@ -1347,7 +1347,7 @@
         if (!key) return;
         const candidate = {
           docId: doc.id,
-          rate: (key === "auto" || key === "bike" || v.fareType === "fixed") ? 0 : Number(v.ratePerKm || 0),
+          rate: (key === "auto" || key === "bike") ? 0 : (Number(v.ratePerKm || 0) > 0 ? Number(v.ratePerKm) : (key === "ertiga" ? 14 : 12)),
           createdAt: v.updatedAt || v.createdAt || null
         };
         const current = active.get(key);
@@ -1535,12 +1535,12 @@
         name:document.getElementById("vehicleName").value.trim(),
         type:document.getElementById("vehicleType").value,
         fareType:document.getElementById("vehicleFareMode").value,
-        ratePerKm:document.getElementById("vehicleFareMode").value==="fixed"?0:Number(document.getElementById("vehicleRate").value),
+        ratePerKm:(Number(document.getElementById("vehicleRate").value)>0?Number(document.getElementById("vehicleRate").value):((document.getElementById("vehicleType").value==="Car" && /ertiga/i.test(document.getElementById("vehicleName").value))?14:(document.getElementById("vehicleType").value==="Car" && /dzire|dzre/i.test(document.getElementById("vehicleName").value)?12:0)),
         note:document.getElementById("vehicleNote").value.trim(),
         updatedAt:firebase.firestore.FieldValue.serverTimestamp()
       };
       if(!vehicleData.name || !Number.isFinite(vehicleData.ratePerKm) || vehicleData.ratePerKm<0 || (vehicleData.fareType==="per_km" && vehicleData.ratePerKm<=0))
-        throw new Error("Vehicle name भरें। Per KM के लिए ₹/KM rate 0 से अधिक रखें; Fixed Fare में rate अपने-आप 0 रहेगा।");
+        throw new Error("Vehicle name भरें। Per KM के लिए ₹/KM rate 0 से अधिक रखें; Fixed Fare में भी Ertiga/Dzire की Per KM दर सुरक्षित रहेगी।");
 
       const editId=form.dataset.editId;
       // Stop accidental duplicate active entries with the same name, type and details.
