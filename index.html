@@ -76,7 +76,7 @@
 
 <section class="card" id="customerPanel" hidden>
 <h2>Customer Login / Registration</h2>
-<p class="note">Account बनाकर अपनी bookings देख सकते हैं। बिना account भी booking कर सकते हैं।</p>
+<p class="note">Booking, किराया मंजूरी और भुगतान विकल्प चुनने के लिए Customer Account बनाकर Unified Login करें।</p>
 <form id="customerRegisterForm">
 <h3>नया Account</h3>
 <label for="customerAccountName">नाम</label><input id="customerAccountName" required>
@@ -472,8 +472,8 @@
     const fareType = isCar ? document.getElementById("fareType").value : (vehicle ? "fixed" : "");
     const extra = document.getElementById("message").value.trim();
 
-    if (fareType === "fixed" && !firebase.auth().currentUser) {
-      alert("फिक्स किराया पाने और मंजूर करने के लिए पहले ऊपर दिए गए Unified Login से Login करें या नया Customer Account बनाएँ।");
+    if (!firebase.auth().currentUser) {
+      alert("किराया कन्फर्म करने और 50%/100% भुगतान विकल्प चुनने के लिए पहले Unified Login करें या Customer Account बनाएँ।");
       document.getElementById("unifiedLoginPanel").scrollIntoView({behavior:"smooth",block:"center"});
       return;
     }
@@ -501,7 +501,6 @@
     const estimate = fareType === "per_km"
       ? "₹" + estimatedKmFare.toLocaleString("en-IN") + " (लगभग; " + distance + " KM × ₹" + rate + "/KM)"
       : "फिक्स किराया चुना गया; कुल रकम Admin तय करेगा";
-    const paymentAmount = null;
     const paymentLabel = "किराया कन्फर्म होने के बाद चुनें";
 
     const bookingId = "YTT-" + Date.now();
