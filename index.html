@@ -589,6 +589,40 @@
   const ca = document.getElementById("customerAccountArea");
   const cm = document.getElementById("customerMessage");
   const cb = document.getElementById("customerBookings");
+  // Printable booking receipt: this is a booking summary, not proof of payment.
+  function openBookingReceipt(booking, documentId) {
+    const safe = value => String(value == null || value === "" ? "—" : value)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    const total = Number(booking.adminFareAmount || booking.estimatedFareAmount || 0);
+    const received = Number(booking.paymentAmountReceived || 0);
+    const balance = total > 0 ? Math.max(0, total - received) : null;
+    const receiptWindow = window.open("", "_blank");
+    if (!receiptWindow) {
+      alert("Receipt खोलने के लिए Browser में Pop-up अनुमति दें।");
+      return;
+    }
+    const rows = [
+      ["Booking ID", booking.bookingId || documentId],
+      ["Customer", booking.name],
+      ["Mobile", booking.mobile],
+      ["Vehicle", booking.vehicle],
+      ["Pickup", booking.pickup],
+      ["Drop", booking.destination],
+      ["Distance", booking.distanceKm ? booking.distanceKm + " KM" : "—"],
+      ["Travel date & time", formatTravelDateTime(booking.travelDate, booking.travelTime)],
+      ["Booking status", booking.status || "new"],
+      ["Fare type", booking.fareType === "fixed" ? "Fixed fare" : "Per KM"],
+      ["Total fare", total > 0 ? "₹" + total.toLocaleString("en-IN") : "Admin quote pending"],
+      ["Payment status", booking.paymentStatus || "unpaid"],
+      ["Amount received (Admin confirmed)", "₹" + received.toLocaleString("en-IN")],
+      ["Balance", balance === null ? "Admin confirmation pending" : "₹" + balance.toLocaleString("en-IN")]
+    ];
+    const tableRows = rows.map(row => "<tr><th>" + safe(row[0]) + "</th><td>" + safe(row[1]) + "</td></tr>").join("");
+    receiptWindow.document.write("<!doctype html><html lang='hi'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>YAHA Travels Booking Receipt</title><style>body{font-family:Arial,sans-serif;max-width:760px;margin:24px auto;padding:18px;color:#171717}h1{text-align:center;margin-bottom:4px}.sub{text-align:center;color:#555;margin-top:0}.tag{background:#fff4c2;padding:12px;border-radius:6px;margin:18px 0}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:10px;text-align:left}th{width:42%;background:#f5f5f5}.actions{text-align:center;margin:22px}@media print{.actions{display:none}body{margin:0;padding:8px}}</style></head><body><h1>YAHA TOUR AND TRAVELS</h1><p class='sub'>आपका सफर, हमारी जिम्मेदारी</p><h2>Booking Receipt / बुकिंग रसीद</h2><div class='tag'>यह बुकिंग का विवरण है, भुगतान की रसीद नहीं। भुगतान केवल Admin द्वारा Confirm होने पर ही प्राप्त माना जाएगा।</div><table>" + tableRows + "</table><p>संपर्क: +91 88745 47741 | +91 70686 04325</p><p>Office: Mir Manjur Travels &amp; Manjur House, Zafarabad Road, Ahamadpur, Uttar Pradesh</p><div class='actions'><button onclick='window.print()'>Print / Save as PDF</button></div></body></html>");
+    receiptWindow.document.close();
+  }
+
   async function loadCustomerBookings() {
     const user = firebase.auth().currentUser;
     if (!user || !bookingsDb) return;
@@ -691,6 +725,12 @@
           requestNote.textContent = "रद्द करने का अनुरोध भेजा गया है।";
           item.appendChild(requestNote);
         }
+        const receiptButton = document.createElement("button");
+        receiptButton.type = "button";
+        receiptButton.textContent = "रसीद देखें / Print PDF";
+        receiptButton.style.cssText = "background:#111;color:#fff;padding:9px 12px;border:0;border-radius:6px;margin-top:8px;";
+        receiptButton.addEventListener("click", () => openBookingReceipt(b, doc.id));
+        item.appendChild(receiptButton);
         cb.appendChild(item);
       });
     } catch(err) { cb.textContent = "History load नहीं हुई: " + err.message; }
