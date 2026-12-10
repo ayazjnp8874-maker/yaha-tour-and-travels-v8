@@ -16,7 +16,7 @@ import android.widget.Toast
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var progress: ProgressBar
-    private val appUrl = "https://ayazjnp8874-maker.github.io/yaha-tour-and-travels-v8/"
+    private val appUrl = "https://yaha-tour-and-travels.web.app/"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
