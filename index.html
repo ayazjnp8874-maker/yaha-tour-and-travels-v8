@@ -52,7 +52,7 @@
     </div>
     <div class="fare">
       <span>Bike / बाइक</span>
-      <span>फिक्स किराया</span>
+      <span>Fixed Fare / फिक्स कुल किराया (Admin से)</span>
     </div>
     <p class="note">* Ertiga और Dzire में Per KM या Fixed Fare चुनें। Auto Rickshaw और Bike में Fixed Fare रहेगा। Fixed Fare में Admin पूरी यात्रा देखकर कुल रकम भेजेगा; ग्राहक मंजूर करेगा, तभी Booking आगे बढ़ेगी। अंतिम किराया दूरी, यात्रा और उपलब्धता के अनुसार कन्फर्म होगा।</p>
   </section>
@@ -1540,7 +1540,7 @@
         updatedAt:firebase.firestore.FieldValue.serverTimestamp()
       };
       if(!vehicleData.name || !Number.isFinite(vehicleData.ratePerKm) || vehicleData.ratePerKm<0 || (vehicleData.fareType==="per_km" && vehicleData.ratePerKm<=0))
-        throw new Error("Vehicle name भरें। Per KM के लिए ₹/KM rate 0 से अधिक रखें; Fixed Fare में rate अपने-आप 0 रहेगा।");
+        throw new Error("Vehicle name भरें। Per KM के लिए ₹/KM rate 0 से अधिक रखें; Fixed Fare में भी Ertiga/Dzire की Per KM दर सुरक्षित रहेगी।");
 
       const editId=form.dataset.editId;
       // Stop accidental duplicate active entries with the same name, type and details.
