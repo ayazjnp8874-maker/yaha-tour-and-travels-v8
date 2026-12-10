@@ -63,6 +63,7 @@
     <label for="unifiedEmail">एक ही Gmail</label><input id="unifiedEmail" type="email" required>
     <label for="unifiedPassword">Password</label><input id="unifiedPassword" type="password" required>
     <button type="submit">Login करें</button>
+    <button type="button" id="forgotPasswordButton">Password भूल गए? Reset Email भेजें</button>
   </form>
   <button type="button" id="showCustomerRegister">नया Customer Account बनाएँ / Register</button>
   <div id="unifiedRoles" hidden>
@@ -1600,6 +1601,18 @@
   const unifiedRoles=document.getElementById("unifiedRoles");
   const unifiedButtons=document.getElementById("unifiedRoleButtons");
   const unifiedMessage=document.getElementById("unifiedMessage");
+  document.getElementById("forgotPasswordButton").addEventListener("click", async () => {
+    const email = document.getElementById("unifiedEmail").value.trim();
+    if (!email) { unifiedMessage.textContent = "पहले ऊपर अपना registered Email लिखें।"; return; }
+    unifiedMessage.textContent = "Password reset email भेज रहे हैं...";
+    try {
+      await firebase.auth().sendPasswordResetEmail(email);
+      unifiedMessage.textContent = "अगर यह Email Firebase में registered है, तो Password reset link भेज दिया गया है। Inbox और Spam folder देखें।";
+    } catch (err) {
+      console.error("Password reset error:", err);
+      unifiedMessage.textContent = "Reset email नहीं भेजा गया: " + (err.code || err.message);
+    }
+  });
   let unifiedUser=null, unifiedProfile=null;
   document.getElementById("showCustomerRegister").addEventListener("click",()=>{
     document.getElementById("customerPanel").hidden=false;
