@@ -1,4 +1,4 @@
-const CACHE_NAME = "yaha-travels-v4";
+const CACHE_NAME = "yaha-travels-v5";
 const APP_FILES = ["./", "./index.html", "./css/style.css", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", event => {
