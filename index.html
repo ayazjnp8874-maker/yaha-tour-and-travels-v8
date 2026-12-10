@@ -196,14 +196,14 @@
         <button type="button" id="vehicleCancelEdit" hidden>Editing रद्द करें</button>
       </form><div id="vehicleList"></div>
       <button type="button" id="freshVehicleSetup">चार सही वाहन रखें / पुराने डुप्लिकेट हटाएँ</button>
-      <h3>Driver Profiles</h3>
-      <p class="note">Driver का Firebase Auth account पहले बनाएं, फिर उसका UID यहाँ जोड़ें।</p>
+      <h3>Driver Account बनाएं</h3>
+      <p class="note">Admin यहीं Driver का Login बनाएगा। Driver के लिए अलग Email और कम से कम 8 अक्षर का अस्थायी Password रखें। Password Driver को निजी रूप से दें।</p>
       <form id="driverProfileForm">
-        <label for="driverUidInput">Firebase Auth UID</label><input id="driverUidInput" required>
         <label for="driverNameInput">Driver Name</label><input id="driverNameInput" required>
-        <label for="driverEmailInput">Driver Email</label><input id="driverEmailInput" type="email" required>
-        <label for="driverPhoneInput">Mobile</label><input id="driverPhoneInput" type="tel" pattern="[0-9]{10}" maxlength="10" required>
-        <button type="submit">Driver Profile Save करें</button>
+        <label for="driverEmailInput">Driver Email</label><input id="driverEmailInput" type="email" autocomplete="off" required>
+        <label for="driverPhoneInput">Mobile</label><input id="driverPhoneInput" type="tel" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required>
+        <label for="driverTempPassword">Temporary Password (कम से कम 8 अक्षर)</label><input id="driverTempPassword" type="password" minlength="8" autocomplete="new-password" required>
+        <button type="submit" id="createDriverAccountButton">Driver Account बनाएं</button>
       </form><div id="driverProfileList"></div>
       <hr><h3>Test Data Cleanup / टेस्ट डेटा साफ़ करें</h3>
       <p class="note">यह केवल Admin के लिए है। Bookings हटाने से सभी booking records स्थायी रूप से मिटेंगे। Driver cleanup में Driver role/profile हटेगा; Firebase Authentication login account अपने-आप delete नहीं होगा। Admin role और वाहन रिकॉर्ड सुरक्षित रहेंगे।</p>
@@ -1506,17 +1506,50 @@
       saveButton.disabled=false;
     }
   });
+  // Create driver Auth accounts in a secondary Firebase app so the Admin session stays signed in.
   document.getElementById("driverProfileForm").addEventListener("submit",async e=>{
-    e.preventDefault(); try {
-      const phone=document.getElementById("driverPhoneInput").value.trim(); if(!/^[0-9]{10}$/.test(phone)) throw new Error("10 अंकों का मोबाइल नंबर लिखें।");
-      const uid=document.getElementById("driverUidInput").value.trim();
-      const existing=await bookingsDb.collection("users").doc(uid).get();
-      const existingRoles=existing.exists && Array.isArray(existing.data().roles) ? existing.data().roles : (existing.exists && existing.data().role ? [existing.data().role] : []);
-      const profile={name:document.getElementById("driverNameInput").value.trim(),email:document.getElementById("driverEmailInput").value.trim(),phone:phone,role:existing.exists && existing.data().role === "admin" ? "admin" : "driver",roles:Array.from(new Set([...existingRoles,"driver","customer"])),active:existing.exists?existing.data().active!==false:true};
-      if(!existing.exists) profile.createdAt=firebase.firestore.FieldValue.serverTimestamp();
-      await bookingsDb.collection("users").doc(uid).set(profile,{merge:true});
-      e.target.reset(); document.getElementById("adminMessage").textContent="Driver profile save/update हो गई।"; await loadAdminResources();
-    } catch(err) { document.getElementById("adminMessage").textContent="Driver profile नहीं बनी: "+err.message; }
+    e.preventDefault();
+    const form=e.currentTarget;
+    const button=document.getElementById("createDriverAccountButton");
+    const message=document.getElementById("adminMessage");
+    const name=document.getElementById("driverNameInput").value.trim();
+    const email=document.getElementById("driverEmailInput").value.trim();
+    const phone=document.getElementById("driverPhoneInput").value.trim();
+    const password=document.getElementById("driverTempPassword").value;
+    let driverAuth=null, createdUser=null;
+    button.disabled=true;
+    try {
+      const adminUser=firebase.auth().currentUser;
+      if(!adminUser || !unifiedProfile || (unifiedProfile.role!=="admin" && !(Array.isArray(unifiedProfile.roles) && unifiedProfile.roles.includes("admin")))) {
+        throw new Error("पहले Admin login करें।");
+      }
+      if(!/^[0-9]{10}$/.test(phone)) throw new Error("10 अंकों का मोबाइल नंबर लिखें।");
+      if(password.length<8) throw new Error("अस्थायी Password कम से कम 8 अक्षर का रखें।");
+      let driverApp=firebase.apps.find(app=>app.name==="YAHA_DRIVER_PROVISIONING");
+      if(!driverApp) driverApp=firebase.initializeApp(firebaseConfig,"YAHA_DRIVER_PROVISIONING");
+      driverAuth=driverApp.auth();
+      const credential=await driverAuth.createUserWithEmailAndPassword(email,password);
+      createdUser=credential.user;
+      const uid=createdUser.uid;
+      await bookingsDb.collection("users").doc(uid).set({
+        name,email,phone,role:"driver",roles:["driver"],active:true,
+        createdAt:firebase.firestore.FieldValue.serverTimestamp()
+      });
+      await driverAuth.signOut();
+      form.reset();
+      message.textContent="Driver account बन गया। Driver Email: "+email+" | UID: "+uid+" — अस्थायी Password सुरक्षित तरीके से Driver को दें। Admin login चालू है।";
+      await loadAdminResources();
+    } catch(err) {
+      if(createdUser && driverAuth) {
+        try { await createdUser.delete(); } catch(cleanupError) {
+          console.error("Driver account cleanup failed:",cleanupError);
+        }
+        try { await driverAuth.signOut(); } catch(signOutError) {}
+      }
+      message.textContent="Driver account नहीं बना: "+err.message;
+    } finally {
+      button.disabled=false;
+    }
   });
   // Driver authentication and assigned-trip dashboard
   const driverLoginForm = document.getElementById("driverLoginForm");
