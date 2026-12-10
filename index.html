@@ -810,6 +810,8 @@
   });
   document.getElementById("refreshCustomerBookings").addEventListener("click",loadCustomerBookings);
   document.getElementById("customerLogout").addEventListener("click",async()=>{
+    customerLocationUnsubs.forEach(unsub => { try { unsub(); } catch (_) {} });
+    customerLocationUnsubs = [];
     await firebase.auth().signOut();
     ca.hidden=true; crf.hidden=false; clf.hidden=false; cb.textContent="";
     document.getElementById("customerPanel").hidden=true;
@@ -1660,7 +1662,7 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopAllDriverLocationSharing(true);
   });
-  window.addEventListener("pagehide", () => stopAllDriverLocationSharing(false));
+  window.addEventListener("pagehide", () => stopAllDriverLocationSharing(true));
 
   async function loadDriverBookings() {
     const user = firebase.auth().currentUser;
