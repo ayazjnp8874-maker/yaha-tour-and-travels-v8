@@ -614,7 +614,10 @@
     receiptWindow.document.close();
   }
 
+  let customerLocationUnsubs = [];
   async function loadCustomerBookings() {
+    customerLocationUnsubs.forEach(unsub => { try { unsub(); } catch (_) {} });
+    customerLocationUnsubs = [];
     const user = firebase.auth().currentUser;
     if (!user || !bookingsDb) return;
     cb.textContent = "Bookings लोड हो रही हैं...";
@@ -636,6 +639,37 @@
         h.textContent = (b.bookingId || doc.id) + " — " + (b.status || "new");
         p.textContent = (b.vehicle || "") + " | " + (b.pickup || "") + " से " + (b.destination || "") + " | " + formatTravelDateTime(b.travelDate, b.travelTime);
         item.append(h,p);
+        if (b.driverUid) {
+          const locationInfo = document.createElement("p");
+          locationInfo.style.cssText = "margin:8px 0;padding:8px;background:#eef6ff;border-radius:6px;";
+          const renderDriverLocation = data => {
+            const point = data.driverLocation;
+            locationInfo.textContent = "";
+            if (!point || typeof point.latitude !== "number" || typeof point.longitude !== "number") {
+              locationInfo.textContent = "Driver ने अभी location share नहीं की है।";
+              return;
+            }
+            const mapLink = document.createElement("a");
+            mapLink.href = "https://www.google.com/maps?q=" + encodeURIComponent(point.latitude + "," + point.longitude);
+            mapLink.target = "_blank";
+            mapLink.rel = "noopener noreferrer";
+            mapLink.textContent = "Driver की location Map पर देखें";
+            const state = document.createElement("span");
+            state.textContent = data.driverLocationSharing === true ? " | Location sharing चालू है" : " | यह आखिरी साझा की गई location है";
+            locationInfo.append(mapLink,state);
+            if (data.driverLocationUpdatedAt && data.driverLocationUpdatedAt.toDate) {
+              const updated = document.createElement("small");
+              updated.style.display = "block";
+              updated.textContent = "Last update: " + data.driverLocationUpdatedAt.toDate().toLocaleString("en-IN");
+              locationInfo.appendChild(updated);
+            }
+          };
+          item.appendChild(locationInfo);
+          const unsubscribe = doc.ref.onSnapshot(snapshot => {
+            if (snapshot.exists) renderDriverLocation(snapshot.data());
+          }, error => { locationInfo.textContent = "Location अभी उपलब्ध नहीं: " + error.message; });
+          customerLocationUnsubs.push(unsubscribe);
+        }
         if (b.fareType === "per_km" && Number(b.estimatedFareAmount) > 0) {
           const kmFare = document.createElement("p");
           const kmTotal = Number(b.adminFareAmount || b.estimatedFareAmount);
@@ -776,6 +810,8 @@
   });
   document.getElementById("refreshCustomerBookings").addEventListener("click",loadCustomerBookings);
   document.getElementById("customerLogout").addEventListener("click",async()=>{
+    customerLocationUnsubs.forEach(unsub => { try { unsub(); } catch (_) {} });
+    customerLocationUnsubs = [];
     await firebase.auth().signOut();
     ca.hidden=true; crf.hidden=false; clf.hidden=false; cb.textContent="";
     document.getElementById("customerPanel").hidden=true;
@@ -1587,6 +1623,46 @@
   const driverDashboard = document.getElementById("driverDashboard");
   const driverMessage = document.getElementById("driverMessage");
   const driverBookings = document.getElementById("driverBookings");
+  const activeDriverLocationWatches = new Map();
+  const activeDriverLocationRefs = new Map();
+
+  function stopDriverLocationSharing(bookingId, showMessage) {
+    const watchId = activeDriverLocationWatches.get(bookingId);
+    if (watchId !== undefined && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+    activeDriverLocationWatches.delete(bookingId);
+    const ref = activeDriverLocationRefs.get(bookingId);
+    activeDriverLocationRefs.delete(bookingId);
+    if (ref) {
+      ref.update({
+        driverLocationSharing:false,
+        driverLocationUpdatedAt:firebase.firestore.FieldValue.serverTimestamp()
+      }).then(() => {
+        if (showMessage) showMessage.textContent = "Location sharing बंद कर दी गई है।";
+      }).catch(err => {
+        if (showMessage) showMessage.textContent = "Sharing बंद हुई, लेकिन status save नहीं हुआ: " + err.message;
+      });
+    }
+  }
+
+  function stopAllDriverLocationSharing(updateRemote) {
+    activeDriverLocationWatches.forEach((watchId, bookingId) => {
+      if (navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+      if (updateRemote) {
+        const ref = activeDriverLocationRefs.get(bookingId);
+        if (ref) ref.update({
+          driverLocationSharing:false,
+          driverLocationUpdatedAt:firebase.firestore.FieldValue.serverTimestamp()
+        }).catch(() => {});
+      }
+    });
+    activeDriverLocationWatches.clear();
+    activeDriverLocationRefs.clear();
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopAllDriverLocationSharing(true);
+  });
+  window.addEventListener("pagehide", () => stopAllDriverLocationSharing(true));
 
   async function loadDriverBookings() {
     const user = firebase.auth().currentUser;
@@ -1627,6 +1703,63 @@
         const statusResult = document.createElement("p");
         statusResult.setAttribute("role", "status");
         statusResult.style.cssText = "font-weight:600;margin:8px 0;";
+        const locationControls = document.createElement("div");
+        locationControls.style.cssText = "margin:10px 0;padding:10px;background:#f3f7fb;border-radius:8px;";
+        const locationNotice = document.createElement("p");
+        locationNotice.textContent = "Live location केवल आपकी अनुमति से share होगी। Share दबाने पर GPS चालू होगा; Stop दबाएँ या app/tab छिपाएँ तो sharing बंद हो जाएगी। Background tracking नहीं होगी।";
+        const shareLocation = document.createElement("button");
+        shareLocation.type = "button";
+        shareLocation.textContent = "मेरी Location Share करें";
+        const stopLocation = document.createElement("button");
+        stopLocation.type = "button";
+        stopLocation.textContent = "Location Sharing बंद करें";
+        stopLocation.disabled = true;
+        const locationResult = document.createElement("small");
+        locationResult.style.display = "block";
+        shareLocation.disabled = !["assigned","accepted","started"].includes(b.status);
+        if (shareLocation.disabled) locationResult.textContent = "Location sharing केवल Assigned / Accepted / Started trip में उपलब्ध है।";
+        shareLocation.addEventListener("click", () => {
+          if (!navigator.geolocation) { locationResult.textContent = "इस device/browser में GPS location उपलब्ध नहीं है।"; return; }
+          if (activeDriverLocationWatches.has(doc.id)) { locationResult.textContent = "Location पहले से share हो रही है।"; return; }
+          if (!confirm("क्या आप इस booking के customer के साथ अपनी current location share करने की अनुमति देते हैं? आप कभी भी Stop दबाकर बंद कर सकते हैं।")) return;
+          locationResult.textContent = "GPS permission का इंतजार है...";
+          let lastSavedAt = 0;
+          const watchId = navigator.geolocation.watchPosition(async position => {
+            if (!activeDriverLocationWatches.has(doc.id)) return;
+            if (Date.now() - lastSavedAt < 10000) return;
+            lastSavedAt = Date.now();
+            try {
+              await doc.ref.update({
+                driverLocation:{
+                  latitude:position.coords.latitude,
+                  longitude:position.coords.longitude,
+                  accuracy:position.coords.accuracy
+                },
+                driverLocationSharing:true,
+                driverLocationUpdatedAt:firebase.firestore.FieldValue.serverTimestamp()
+              });
+              locationResult.textContent = "✓ आपकी location customer के साथ share हो रही है। Accuracy लगभग " + Math.round(position.coords.accuracy) + " मीटर।";
+            } catch(err) {
+              locationResult.textContent = "Location save नहीं हुई: " + err.message;
+            }
+          }, error => {
+            locationResult.textContent = "GPS error: " + error.message + ". Browser location permission और HTTPS जाँचें।";
+            stopDriverLocationSharing(doc.id);
+            shareLocation.disabled = false;
+            stopLocation.disabled = true;
+          }, {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+          activeDriverLocationWatches.set(doc.id,watchId);
+          activeDriverLocationRefs.set(doc.id,doc.ref);
+          shareLocation.disabled = true;
+          stopLocation.disabled = false;
+          locationResult.textContent = "Location share चालू है।";
+        });
+        stopLocation.addEventListener("click", () => {
+          stopDriverLocationSharing(doc.id,locationResult);
+          shareLocation.disabled = false;
+          stopLocation.disabled = true;
+        });
+        locationControls.append(locationNotice,shareLocation,stopLocation,locationResult);
         update.addEventListener("click", async () => {
           if (!nextTripStatus || status.value !== nextTripStatus) {
             statusResult.textContent = "Trip status क्रम से बदलें: Assigned → Accepted → Started → Completed.";
@@ -1641,6 +1774,11 @@
             statusResult.textContent = "✓ Trip status update हो गया: " + status.value;
             driverMessage.textContent = "Trip status update हो गया।";
             b.status = status.value;
+            if (status.value === "completed") {
+              stopDriverLocationSharing(doc.id,locationResult);
+              shareLocation.disabled = true;
+              stopLocation.disabled = true;
+            }
           } catch (err) {
             statusResult.textContent = "Update नहीं हुआ: " + err.message;
             driverMessage.textContent = "Trip status update नहीं हुआ।";
@@ -1649,7 +1787,7 @@
             status.disabled = false;
           }
         });
-        card.append(title, detail, status, update, statusResult);
+        card.append(title, detail, status, update, statusResult, locationControls);
         driverBookings.appendChild(card);
       });
     } catch (err) { driverBookings.textContent = "Bookings load नहीं हुईं: " + err.message; }
@@ -1663,6 +1801,7 @@
   });
   document.getElementById("refreshDriverBookings").addEventListener("click", loadDriverBookings);
   document.getElementById("driverLogout").addEventListener("click", async () => {
+    stopAllDriverLocationSharing(true);
     await firebase.auth().signOut();
     driverDashboard.hidden = true; driverLoginForm.hidden = true;
     document.getElementById("driverPanel").hidden = true;

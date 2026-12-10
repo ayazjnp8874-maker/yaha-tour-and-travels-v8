@@ -98,7 +98,24 @@ service cloud.firestore {
             (resource.data.status == 'assigned' && request.resource.data.status == 'accepted')
             || (resource.data.status == 'accepted' && request.resource.data.status == 'started')
             || (resource.data.status == 'started' && request.resource.data.status == 'completed')
-          ));
+          ))
+        || (isActiveDriver()
+          && resource.data.driverUid == request.auth.uid
+          && resource.data.status in ['assigned','accepted','started','completed','cancelled']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['driverLocation','driverLocationSharing','driverLocationUpdatedAt'])
+          && request.resource.data.driverLocationSharing is bool
+          && request.resource.data.driverLocationUpdatedAt is timestamp
+          && ((request.resource.data.driverLocationSharing == true
+              && resource.data.status in ['assigned','accepted','started']
+              && request.resource.data.driverLocation.latitude is number
+              && request.resource.data.driverLocation.latitude >= -90
+              && request.resource.data.driverLocation.latitude <= 90
+              && request.resource.data.driverLocation.longitude is number
+              && request.resource.data.driverLocation.longitude >= -180
+              && request.resource.data.driverLocation.longitude <= 180
+              && request.resource.data.driverLocation.accuracy is number)
+            || (request.resource.data.driverLocationSharing == false
+              && resource.data.driverLocationSharing == true)));
       allow delete: if isAdmin();
     }
   }
